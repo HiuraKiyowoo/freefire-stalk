@@ -12,6 +12,8 @@ import {
   searchClan as requestSearchClan,
   getClanInfo as requestClanInfo,
   requestJoinClan as requestJoinClan,
+  addFriend as requestAddFriend,
+  confirmFriend as requestConfirmFriend,
 } from './src/protocol.mjs';
 
 /**
@@ -239,6 +241,22 @@ export const joinClan = async (session, clanId, options = {}) => {
   return withReauth(s, (auth) => requestJoinClan(auth, clanId, options.applicationType ?? 0, s.options.obVersion));
 };
 
+/**
+ * Kirim permintaan pertemanan ke target UID.
+ * Catatan: akun guest belum punya identitas player in-game, server menolak
+ * dengan BR_FRIEND_NOT_SAME_REGION.
+ */
+export const addFriend = async (session, targetUid, options = {}) => {
+  const s = requireSession(session);
+  return withReauth(s, (auth) => requestAddFriend(auth, s.accountId, targetUid, options, s.options.obVersion));
+};
+
+/** Terima permintaan pertemanan dari `adderUid` (addee = akun session ini). */
+export const confirmFriend = async (session, adderUid) => {
+  const s = requireSession(session);
+  return withReauth(s, (auth) => requestConfirmFriend(auth, adderUid, s.accountId, s.options.obVersion));
+};
+
 /** Item/outfit yang dipakai player (ID mentah dari profil; tanpa database item eksternal). */
 export const gameItems = async (session, uid) => {
   const profile = await gameProfile(session, uid);
@@ -349,6 +367,8 @@ export default {
   searchClan,
   clanInfo,
   joinClan,
+  addFriend,
+  confirmFriend,
   gameItems,
   playerProfile,
   playerStats,

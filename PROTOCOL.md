@@ -198,6 +198,30 @@ Hasil uji akun guest:
 - `QuitClan`: `BR_CLAN_NOT_MEMBER_OF_CLAN` → join baru sebatas aplikasi, member butuh approval leader/admin.
 - `CreateClan`: nama valid + `clan_badge_id` valid (mis. 10) tetapi `BR_INVENTORY_NOT_ENOUGH_COINS` → akun guest tanpa saldo game.
 
+### 4.9 Friend (eksperimental)
+
+Endpoint teman yang ada di service: `/RequestAddingFriend`, `/ConfirmFriendRequest`, `/DeclineFriendRequest`, `/GetFriendRequestList`, `/GetFriend`, `/GetFriendIDs`, `/RemoveFriend`.
+
+Request add/confirm memakai `CSFriendReq`:
+
+```
+uint64 adder      = 1;   // pengirim
+uint64 addee      = 2;   // target / penerima
+uint32 add_from   = 3;
+uint32 friend_tag = 4;
+uint64 match_id   = 5;
+string workshop_code = 6;
+```
+
+Hasil uji akun guest:
+
+- `addFriend` ke diri sendiri → `BR_FRIEND_SELF`.
+- `addFriend` ke player asli (`2163976973`) atau bot lain → `BR_FRIEND_NOT_SAME_REGION`.
+- `GetAccountInfoByAccountID` dengan account id bot → `BR_ACCOUNT_NOT_FOUND`; player asli → 200 dengan region `ID`.
+- `ConfirmFriendRequest` tanpa request aktif → `BR_FRIEND_NO_REQUEST` (atau HTTP 429 kalau terlalu cepat).
+
+Kesimpulan: account id dari MajorLogin adalah identitas login Garena, bukan player UID game. Guest tidak punya record player/region sehingga alur teman tidak bisa diselesaikan.
+
 Catatan implementasi decoder:
 
 - Codec ada di `src/protobuf.mjs` (tanpa `protobufjs`); mendukung varint, length-delimited, fixed64/double, fixed32/float, repeated unpacked maupun packed, dan melewati field tak dikenal dengan aman.

@@ -86,6 +86,8 @@ const acc = await registerGuest('ID');
 | `searchClan(session, keyword)` | Cari clan/guild dari nama (min. 3 karakter) → daftar `ClanInfo`. |
 | `clanInfo(session, clanId)` | Info clan/guild by ID (`level`, `capacity`, `member_num`, `entry_type`, `area_id`, dll.). |
 | `joinClan(session, clanId, options?)` | Ajukan join clan (`/RequestJoinClan`). Sukses = HTTP 200 kosong; butuh approval leader, belum jadi member. |
+| `addFriend(session, targetUid, options?)` | **Eksperimental.** Kirim permintaan pertemanan (`/RequestAddingFriend`). Guest ditolak `BR_FRIEND_NOT_SAME_REGION`. |
+| `confirmFriend(session, adderUid)` | **Eksperimental.** Terima permintaan pertemanan (`/ConfirmFriendRequest`). |
 | `gameItems(session, uid)` | Item yang dipakai player dalam bentuk **ID mentah** (outfit, skill, weapon skin, pet) — tanpa database item eksternal. |
 | `playerProfile(uid, options?)` | `guestLogin` + `gameProfile`. |
 | `playerStats(uid, options?)` | `guestLogin` + `gameStats` (`options.mode`, `options.matchType`). |
@@ -239,6 +241,38 @@ Hasil uji dengan akun guest:
 - Bikin clan sendiri (`/CreateClan`) butuh in-game coins: akun guest baru dapat `BR_INVENTORY_NOT_ENOUGH_COINS`.
 
 Jadi akun guest bisa **apply** clan, tapi tidak bisa langsung masuk tanpa approval, dan belum bisa bikin clan sendiri.
+
+## Tambah teman (eksperimental)
+
+Cari dulu UID dari username, lalu kirim permintaan:
+
+```js
+const found = await searchAccount(session, 'Fann');
+await addFriend(session, found[0].accountid); // adder = akun session
+// pihak lain menerima:
+await confirmFriend(otherSession, adderUid);
+```
+
+Endpoint dari APK:
+
+```
+CSFriendReq {
+  uint64 adder     = 1;   // pengirim
+  uint64 addee     = 2;   // target
+  uint32 add_from  = 3;
+  uint32 friend_tag = 4;
+}
+```
+
+`/RequestAddingFriend`, `/ConfirmFriendRequest`, `/GetFriendRequestList`, `/GetFriendIDs`, `/RemoveFriend`, `/DeclineFriendRequest` semua ada di service.
+
+Hasil uji akun guest:
+
+- `addFriend(self)` → `BR_FRIEND_SELF` (payload terbaca server).
+- `addFriend(real player)` dan `addFriend(bot lain)` → `BR_FRIEND_NOT_SAME_REGION`.
+- `/GetAccountInfoByAccountID` untuk account id bot → `BR_ACCOUNT_NOT_FOUND`; untuk player asli → sukses (region ID).
+
+Artinya akun guest cuma identitas login Garena, bukan player in-game: tidak punya region/UID game, jadi tidak bisa dipakai menambah teman. Endpoint-nya benar, tapi butuh akun game asli.
 
 ## Rate limit
 

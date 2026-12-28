@@ -653,3 +653,64 @@ export async function requestJoinClan(session, clanId, applicationType = 0, obVe
     });
   }
 }
+
+/**
+ * Kirim permintaan pertemanan: POST /RequestAddingFriend dengan
+ * CSFriendReq { adder = 1, addee = 2, add_from = 3, friend_tag = 4 }.
+ *
+ * `adder` adalah account id pengirim (dari session), `addee` target.
+ */
+export async function addFriend(session, adderId, targetUid, options = {}, obVersion) {
+  requireSession(session);
+  const adder = toUid(adderId);
+  const addee = toUid(targetUid);
+  const version = await getVersionInfo(obVersion);
+  const body = encryptPayload(encodeFields([
+    [1, adder],
+    [2, addee],
+    [3, options.addFrom ?? 1],
+    [4, options.friendTag ?? 0],
+  ]));
+  const url = `${String(session.serverUrl).replace(/\/+$/, '')}/RequestAddingFriend`;
+  const headers = {
+    ...getCommonHeaders(version.releaseVersion),
+    Authorization: `Bearer ${session.token}`,
+    'Content-Type': 'application/octet-stream',
+  };
+  try {
+    const response = await request(url, { headers, body });
+    return { success: true, status: response.status };
+  } catch (error) {
+    throw new FreeFireError(`/RequestAddingFriend failed: ${error.message}`, {
+      status: error.status,
+      code: error.code,
+    });
+  }
+}
+
+/**
+ * Terima permintaan pertemanan: POST /ConfirmFriendRequest dengan
+ * CSFriendReq { adder = 1, addee = 2 } (adder = pengirim, addee = diri sendiri).
+ */
+export async function confirmFriend(session, adderId, addeeId, obVersion) {
+  requireSession(session);
+  const adder = toUid(adderId);
+  const addee = toUid(addeeId);
+  const version = await getVersionInfo(obVersion);
+  const body = encryptPayload(encodeFields([[1, adder], [2, addee]]));
+  const url = `${String(session.serverUrl).replace(/\/+$/, '')}/ConfirmFriendRequest`;
+  const headers = {
+    ...getCommonHeaders(version.releaseVersion),
+    Authorization: `Bearer ${session.token}`,
+    'Content-Type': 'application/octet-stream',
+  };
+  try {
+    const response = await request(url, { headers, body });
+    return { success: true, status: response.status };
+  } catch (error) {
+    throw new FreeFireError(`/ConfirmFriendRequest failed: ${error.message}`, {
+      status: error.status,
+      code: error.code,
+    });
+  }
+}
