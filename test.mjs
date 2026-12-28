@@ -1,7 +1,7 @@
 import m from './freefire.mjs';
 
 // Usage: node test.mjs [uid] [credPath]
-const target = process.argv[2] || '7512027025';
+const target = process.argv[2] || '2163976973';
 const credPath = process.argv[3] || new URL('./.freefire-guest.json', import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
@@ -47,6 +47,11 @@ await step('gameStats cs', async () => {
 await step('searchAccount', async () => {
   const res = await m.searchAccount(session, 'Fann');
   return { count: res.length, first: res[0] && { uid: res[0].accountid, nickname: res[0].nickname.trim(), level: res[0].level } };
+});
+
+await step('gameItems', async () => {
+  const it = await m.gameItems(session, target);
+  return { outfit: it.items.outfit.length, skills: it.items.skills.equipped.length, weapons: it.items.weapons.shown_skins, pet: it.items.pet?.name || null };
 });
 
 await step('playerProfile', async () => {

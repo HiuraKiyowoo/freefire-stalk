@@ -60,20 +60,22 @@ Class/field lain yang relevan: `GCommon.NetworkImpl`, `GCommon.NetworkSession`, 
 
 ## 4. Alur protokol yang berhasil dipakai
 
-Endpoint di bawah adalah yang dipakai oleh package referensi `@wyzro/freefire-apis` v3.3.0 (GPL-3.0) dan berhasil diuji live.
+Endpoint di bawah adalah hasil rekonstruksi dari dump APK, konstanta di dalam binary, dan observasi respons server live. Semua diimplementasikan ulang di repo ini (`src/protocol.mjs`, `src/protobuf.mjs`, `src/schema.mjs`) tanpa package transport pihak ketiga.
 
 ### 4.1 Version discovery
 
-`GET https://version.ggwhitehawk.com/live/ver.php` (mirror konfigurasi versi; di APK juga ada host resmi seperti `version.mocoindia.com`, `version.common.redflamenco.com`, `version-internal.garenanow.com`, `sbt-auth.garenanow.com`, `testconnect.garena.com`, `connect.garena.com`).
+`GET https://version.common.redflamenco.com/live/ver.php` (host resmi yang muncul di dump APK; fallback: `https://version.mocoindia.com/live/ver.php`, `https://vnversion.ppmainecoonghj.com/live/ver.php`). Host lain di APK: `version-internal.garenanow.com`, `sbt-auth.garenanow.com`, `testconnect.garena.com`, `connect.garena.com`.
 
-Parameter: `version`, `lang`, `device=android`, `channel=3rd_party`, `appstore=thirdparty`, `region`, `release_version`, `device_name`, `device_CPU`, `device_GPU`, `device_mem`, dst.
+Parameter: `version`, `lang`, `device=android`, `channel=3rd_party`, `appstore=thirdparty`, `region=DEFAULT`, `release_version`, `whitelist_version`, `whitelist_sp_version`, `device_name`, `device_CPU`, `device_GPU`, `device_mem`.
 
 Field penting dari response:
 - `server_url` → host login, saat ini `https://loginbp.ppmainecoonghj.com/`
 - `remote_version` → client version (`1.135.8`)
 - `latest_release_version` → `OB56`
-- `client_version_code` / `version_code` → `2019121503`
+- `client_version_code` / `version_code` → fallback `2019121503` (di response saat pengujian field ini tidak selalu ada)
 - `country_code`, `client_ip`, `cdn_url`, `abhotupdate_cdn_url`, dll.
+
+Wrapper memvalidasi `server_url` harus HTTPS dan suffix host termasuk daftar login resmi (`.ppmainecoonghj.com`, `.ggpolarbear.com`, `.ggblueshark.com`, `.freefiremobile.com`, `.freefireind.in`).
 
 ### 4.2 Registrasi akun guest
 
@@ -154,6 +156,14 @@ Semua request: `POST {server_url}{path}` dengan header `Authorization: Bearer <t
 | `/FuzzySearchAccountByName` | `SearchAccountByName.proto` | `keyword` (min. 3 karakter) → `infos[]` (`accountid`, `nickname`, `region`, `level`, `liked`, `lastloginat`, `createat`). |
 
 Response API game **tidak** dienkripsi; langsung protobuf.
+
+Catatan implementasi decoder:
+
+- Codec ada di `src/protobuf.mjs` (tanpa `protobufjs`); mendukung varint, length-delimited, fixed64/double, fixed32/float, repeated unpacked maupun packed, dan melewati field tak dikenal dengan aman.
+- Schema ada di `src/schema.mjs`. Field `AccountInfoBasic.weaponskinshows` (32) ikut didecode sebagai repeated uint32; contoh target `2163976973` mengembalikan `[907101817]`.
+- Request API dienkripsi AES-128-CBC; response tidak. `MajorLogin` memakai prefix 64 byte sebelum protobuf.
+- `gameItems` mengembalikan ID mentah dari profil, bukan nama item dari database eksternal.
+- Konstanta OB (AES key/IV, secure token, versi client) bisa di-override lewat env `FF_AES_KEY`, `FF_AES_IV`, `FF_LOGIN_SECURE_TOKEN`, `FF_RELEASE_VERSION`, `FF_CLIENT_VERSION`, `FF_CLIENT_VERSION_CODE`, `FF_VERSION_URLS`.
 
 ## 5. Kenapa berbeda dari MLBB
 

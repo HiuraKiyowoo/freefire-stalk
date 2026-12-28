@@ -19,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Catatan lisensi pihak ketiga:
-Modul ini memakai package `@wyzro/freefire-apis` (https://github.com/wyzro/FreeFire-Apis)
-sebagai transport/protokol Free Fire. Package tersebut dirilis di bawah lisensi GPL-3.0,
-sehingga instalasi/penggunaan package tersebut mengikuti ketentuan GPL-3.0 miliknya.

@@ -1,6 +1,8 @@
 # freefire-stalk
 
-Ambil profil, statistik, hasil pencarian, dan item player **Free Fire** lewat API resmi game (Garena OAuth guest → MajorLogin → HTTPS API game dengan Protobuf + AES-128-CBC).
+Ambil profil, statistik, hasil pencarian, dan item player **Free Fire** lewat API resmi game (Garena OAuth guest → MajorRegister/MajorLogin → HTTPS API game dengan Protobuf + AES-128-CBC).
+
+**Implementasi mandiri, tanpa dependency runtime** — cukup Node.js built-in (`fetch`, `crypto`, `fs`). Tidak memakai package Free Fire pihak ketiga.
 
 Diuji hidup pada **28 Desember 2026** dengan server Free Fire saat ini (**OB56**, client version `1.135.8`).
 
@@ -11,7 +13,10 @@ Diuji hidup pada **28 Desember 2026** dengan server Free Fire saat ini (**OB56**
 Requirement: **Node.js >= 18** (diuji di Node 22.22.1).
 
 ```bash
-npm install
+git clone https://github.com/HiuraKiyowoo/freefire-stalk.git
+cd freefire-stalk
+# tidak ada dependency npm; langsung jalan
+node test.mjs
 ```
 
 ## Pemakaian
@@ -21,7 +26,7 @@ npm install
 ```js
 import { stalk } from 'freefire-stalk';
 
-const data = await stalk('7512027025', {
+const data = await stalk('2163976973', {
   region: 'ID',
   credentialsPath: './.freefire-guest.json', // akun guest disimpan/dibuat otomatis di sini
 });
@@ -43,9 +48,9 @@ const session = await guestLogin({
 });
 
 try {
-  const profile = await gameProfile(session, '7512027025');
-  const br = await gameStats(session, '7512027025', 'br', 'career');   // 'br' | 'cs', 'career' | 'normal' | 'ranked'
-  const cs = await gameStats(session, '7512027025', 'cs', 'career');
+  const profile = await gameProfile(session, '2163976973');
+  const br = await gameStats(session, '2163976973', 'br', 'career');   // 'br' | 'cs', 'career' | 'normal' | 'ranked'
+  const cs = await gameStats(session, '2163976973', 'cs', 'career');
   const found = await searchAccount(session, 'Fann');                  // minimal 3 karakter
 
   console.log(profile.basicinfo.nickname, profile.basicinfo.level);
@@ -73,11 +78,11 @@ const acc = await registerGuest('ID');
 | `getVersionInfo(obVersion?)` | Info versi live dari server (`clientVersion`, `releaseVersion`, `majorLoginUrl`). |
 | `registerGuest(region?, options?)` | Daftarkan akun guest baru dan verifikasi bisa login. |
 | `guestLogin(options?)` | Buka sesi. Baca/tulis `credentialsPath`, atau daftar guest baru otomatis. |
-| `closeSession(session)` | Tutup sesi (no-op untuk transport HTTP). |
-| `gameProfile(session, uid)` | Profil player (`GetPlayerPersonalShow`): `basicinfo`, `profileinfo`, `clanbasicinfo`, `petinfo`, `socialinfo`, dll. |
+| `closeSession(session)` | Tutup sesi (hapus token dari objek sesi). |
+| `gameProfile(session, uid)` | Profil player (`GetPlayerPersonalShow`): `basicinfo`, `profileinfo`, `clanbasicinfo`, `petinfo`, `socialinfo`, `mmrlist`, dll. |
 | `gameStats(session, uid, mode?, matchType?)` | Statistik `mode: 'br' \| 'cs'`, `matchType: 'career' \| 'normal' \| 'ranked'`. |
 | `searchAccount(session, keyword)` | Cari akun dari nickname (min. 3 karakter). |
-| `gameItems(session, uid)` | Item/outfit/skin/skill/pet yang dipakai (diturunkan dari profil). |
+| `gameItems(session, uid)` | Item yang dipakai player dalam bentuk **ID mentah** (outfit, skill, weapon skin, pet) — tanpa database item eksternal. |
 | `playerProfile(uid, options?)` | `guestLogin` + `gameProfile`. |
 | `playerStats(uid, options?)` | `guestLogin` + `gameStats` (`options.mode`, `options.matchType`). |
 | `fullStats(uid, options?)` | `{ profile, stats: { br, cs } }`. |
@@ -90,7 +95,7 @@ const acc = await registerGuest('ID');
 | `region` | `'ID'` | Kode region: `ID`, `SG`, `IND`, `BR`, `US`, `RU`, `TH`, `VN`, `TW`, `ME`, `CIS`, `BD`. |
 | `credentialsPath` | – | File JSON untuk menyimpan/memuat kredensial guest. |
 | `uid` / `passwordHash` | – | Pakai akun guest yang sudah ada (`passwordHash` = SHA-256 dari password, hex uppercase). |
-| `password` | – | Alternatif raw password (akan dipakai apa adanya oleh endpoint token Garena). |
+| `password` | – | Alternatif raw password. |
 | `register` | `true` | Kalau `false`, jangan daftar guest baru. |
 | `obVersion` | auto | Override OB, mis. `'OB56'`. Default: auto-discovery. |
 | `session` | – | Untuk `playerProfile`, `playerStats`, `fullStats`, `stalk`: pakai sesi yang sudah ada. |
@@ -100,39 +105,70 @@ const acc = await registerGuest('ID');
 | `retryDelay` | `1500` | Jeda retry registrasi (ms). |
 | `nickname` | acak | Nickname saat registrasi guest. |
 
+### Override konstanta OB lewat environment
+
+Kalau Garena merilis OB baru dan konstanta berubah, bisa override tanpa edit source:
+
+```bash
+FF_RELEASE_VERSION=OB57 \
+FF_CLIENT_VERSION=1.136.0 \
+FF_CLIENT_VERSION_CODE=2019121600 \
+FF_AES_KEY='...' FF_AES_IV='...' \
+FF_LOGIN_SECURE_TOKEN='...' \
+node test.mjs
+```
+
+Variabel lain: `FF_VERSION_URLS` (pisahkan koma), `FF_GUEST_REGISTER_URL`, `FF_GARENA_TOKEN_URL`, `FF_MAJOR_LOGIN_URL`, `FF_GARENA_CLIENT_SECRET`.
+
 ## Hasil tes
 
-Output `node test.mjs` (target `7512027025`):
+Output `node test.mjs` (target `2163976973`, tanpa `node_modules`):
 
 ```
-OK   getVersionInfo 593ms {"clientVersion":"1.135.8","releaseVersion":"OB56","majorLoginUrl":"https://loginbp.ppmainecoonghj.com/MajorLogin"}
-OK   guestLogin     4518ms {"uid":"8626971181","region":"ID","accountId":"19582968649","serverUrl":"https://clientbp.ppmainecoonghj.com"}
-OK   gameProfile    419ms {"uid":"7512027025","nickname":"Fannbot","region":"ID","level":1,"clan":""}
-OK   gameStats br   107ms {"solo":0,"duo":0,"quad":0,"wins":0}
-OK   gameStats cs   494ms {"games":0,"wins":0,"kills":0}
-OK   searchAccount  153ms {"count":10,"first":{"uid":"2886859233","nickname":"Fann\n⊂_ヽ","level":1}}
-OK   playerProfile  54ms {"nickname":"Fannbot","level":1}
-OK   playerStats    54ms {"quadGames":0}
-OK   fullStats      120ms {"nickname":"Fannbot","brGames":0,"csGames":0}
-OK   stalk          156ms {"nickname":"Fannbot","br":0,"cs":0,"errors":{}}
-OK   invalid input  2ms ["invalid-session=pass a session from guestLogin()","short-keyword=Search keyword must be at least 3 characters long."]
+OK   getVersionInfo 2712ms {"clientVersion":"1.135.8","releaseVersion":"OB56","majorLoginUrl":"https://loginbp.ppmainecoonghj.com/MajorLogin"}
+OK   guestLogin     4166ms {"uid":"8626971181","region":"ID","accountId":"19582968649","serverUrl":"https://clientbp.ppmainecoonghj.com"}
+OK   gameProfile    237ms {"uid":"2163976973","nickname":"Fann\n✓","region":"ID","level":59,"clan":""}
+OK   gameStats br   39ms {"solo":463,"duo":513,"quad":1224,"wins":88}
+OK   gameStats cs   264ms {"games":2736,"wins":1464,"kills":11027}
+OK   searchAccount  75ms {"count":10,"first":{"uid":"2886859233","nickname":"Fann\n⊂_ヽ","level":1}}
+OK   gameItems      75ms {"outfit":0,"skills":0,"weapons":[907101817],"pet":"FANN"}
+OK   playerProfile  82ms {"nickname":"Fann\n✓","level":59}
+OK   playerStats    50ms {"quadGames":1224}
+OK   fullStats      2489ms {"nickname":"Fann\n✓","brGames":1224,"csGames":2736}
+OK   stalk          386ms {"nickname":"Fann\n✓","br":1224,"cs":2736,"errors":{}}
+OK   invalid input  1ms ["invalid-session=pass a session from guestLogin()","short-keyword=Search keyword must be at least 3 characters long."]
 
 Semua test lolos
 ```
 
-Jalankan sendiri:
+Jalankan sendiri (bisa ganti UID):
 
 ```bash
-node test.mjs 7512027025
+node test.mjs 2163976973
 ```
 
-Contoh target yang punya data (akun publik di hasil pencarian):
+Contoh data target `2163976973`:
 
 ```
 profile: Fann✓ | level 59 | region ID
 BR: { solo: 463, duo: 513, squad: 1224, squadWins: 88, squadKills: 1320 }
-CS: { games: 2736, wins: 1464, kills: 11027 }
+CS: { games: 2736, wins: 1464, kills: 11027, mvp: 1011 }
+items: outfit=[] skills=[] weapons=[907101817] pet=FANN
 ```
+
+## Implementasi mandiri
+
+Tidak ada `dependencies` di `package.json`. Struktur:
+
+| File | Isi |
+|---|---|
+| `freefire.mjs` | API publik (`stalk`, `guestLogin`, `gameProfile`, dll.) |
+| `src/config.mjs` | Konstanta protokol OB56 + override env |
+| `src/protocol.mjs` | Version discovery, Garena guest auth, MajorRegister/MajorLogin, API game |
+| `src/protobuf.mjs` | Codec protobuf wire minimal (varint, length-delimited, fixed64/32, packed repeated) |
+| `src/schema.mjs` | Schema response profil/statistik/search + enum |
+| `src/errors.mjs` | `FreeFireError` |
+| `test.mjs` | Tes end-to-end live |
 
 ## Cara kerja singkat
 
@@ -150,9 +186,8 @@ Detail lengkap (termasuk hasil dump APK `com.dts.freefireth` 1.135.1) ada di [PR
 
 Endpoint token Garena bisa membalas **HTTP 429** kalau login terlalu cepat. `guestLogin` sudah retry bertahap, dan kalau ingin banyak query sebaiknya pakai satu `session` yang sama. Registrasi guest kadang membalas HTTP 200 tetapi akun game belum siap — `registerGuest` memverifikasi dengan login ulang dan retry otomatis.
 
-## Kredit & lisensi
+## Lisensi
 
-- Transport/protokol Free Fire (MajorLogin, Protobuf, endpoint) memakai package **[@wyzro/freefire-apis](https://github.com/wyzro/FreeFire-Apis)** karya **wyzro** (lisensi **GPL-3.0**).
-  Pastikan kamu mematuhi lisensi tersebut saat mendistribusikan ulang.
-- Wrapper `freefire.mjs`, test, dan dokumentasi di repo ini: **MIT**, © 2026 HiuraKiyowoo.
-- APK yang dianalisis: `com.dts.freefireth` versi terpasang `1.135.1` (versionCode `2019121489`); versi live saat pengujian `1.135.8` (OB56).
+**MIT**, © 2026 HiuraKiyowoo. Tidak ada dependency runtime pihak ketiga.
+
+Analisis protokol dilakukan dari APK `com.dts.freefireth` yang terpasang (`1.135.1`, versionCode `2019121489`) dan respons server live (`1.135.8`, OB56). Versi awal proyek sempat membungkus package `@wyzro/freefire-apis`; sejak v2.0.0 seluruh transport ditulis ulang dan package tersebut dihapus.
