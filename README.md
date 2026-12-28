@@ -82,6 +82,7 @@ const acc = await registerGuest('ID');
 | `gameProfile(session, uid)` | Profil player (`GetPlayerPersonalShow`): `basicinfo`, `profileinfo`, `clanbasicinfo`, `petinfo`, `socialinfo`, `mmrlist`, dll. |
 | `gameStats(session, uid, mode?, matchType?)` | Statistik `mode: 'br' \| 'cs'`, `matchType: 'career' \| 'normal' \| 'ranked'`. |
 | `searchAccount(session, keyword)` | Cari akun dari nickname (min. 3 karakter). |
+| `likeProfile(session, targetUid, options?)` | **Eksperimental.** Kirim like ke profil target (`/LikeProfile`). Endpoint membalas HTTP 200 kosong; untuk akun guest baru like belum tentu tercatat (lihat catatan di bawah). |
 | `gameItems(session, uid)` | Item yang dipakai player dalam bentuk **ID mentah** (outfit, skill, weapon skin, pet) — tanpa database item eksternal. |
 | `playerProfile(uid, options?)` | `guestLogin` + `gameProfile`. |
 | `playerStats(uid, options?)` | `guestLogin` + `gameStats` (`options.mode`, `options.matchType`). |
@@ -181,6 +182,31 @@ Free Fire **tidak** memakai protokol TCP mentah seperti MLBB/SDP. Alurnya:
 4. Panggil API game (`/GetPlayerPersonalShow`, `/GetPlayerStats`, `/GetPlayerTCStats`, `/FuzzySearchAccountByName`) dengan `Authorization: Bearer <token>` dan body Protobuf terenkripsi AES-128-CBC.
 
 Detail lengkap (termasuk hasil dump APK `com.dts.freefireth` 1.135.1) ada di [PROTOCOL.md](PROTOCOL.md).
+
+## Like profile (eksperimental)
+
+`/LikeProfile` sudah diimplementasikan dari schema APK:
+
+```
+CSLikeProfileReq {
+  uint64 target_id    = 1;
+  string target_region = 2;
+}
+```
+
+```js
+await likeProfile(session, '2163976973', { region: 'ID' });
+// { success: true, status: 200 }  ← response server kosong
+```
+
+Hasil uji dengan 2 akun guest baru:
+
+- Server membalas **HTTP 200, body kosong**.
+- `liked` target **tidak berubah** (2722 → 2722).
+- `/GetLikedRecord` akun bot tetap kosong.
+- Target UID yang tidak ada juga dibalas HTTP 200.
+
+Artinya HTTP 200 di endpoint ini **bukan bukti like berhasil**. APK punya `DailyLikesLimitDesc { level, daily_limit }` dan alur like dari UI/match result; akun guest baru tanpa progres game kemungkinan belum punya kuota like. Untuk like yang benar-benar tercatat, akun bot perlu akun game yang sudah punya level/progres.
 
 ## Rate limit
 

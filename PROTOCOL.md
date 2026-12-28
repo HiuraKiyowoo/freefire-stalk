@@ -157,6 +157,28 @@ Semua request: `POST {server_url}{path}` dengan header `Authorization: Bearer <t
 
 Response API game **tidak** dienkripsi; langsung protobuf.
 
+### 4.7 Like profile (eksperimental)
+
+`POST {server_url}/LikeProfile` dengan body AES-128-CBC dari protobuf:
+
+```
+CSLikeProfileReq {
+  uint64 target_id     = 1;
+  string target_region = 2;
+}
+```
+
+Response: **HTTP 200, body kosong** (tidak ada pesan sukses/gagal yang bisa didecode).
+
+Endpoint terkait: `/GetLikedRecord` → `CSGetLikedRecordRes { AccountIDSlice liked_profile = 1; }`, `AccountIDSlice { repeated uint64 account_ids = 1; }`.
+
+Catatan hasil uji dengan 2 akun guest baru:
+
+- `LikeProfile` selalu 200 kosong, termasuk untuk target UID yang tidak ada.
+- `liked` target tidak bertambah dan `GetLikedRecord` bot tetap kosong.
+- APK punya `DailyLikesLimitDesc { uint32 level; uint32 daily_limit; }`; akun guest baru tanpa progres kemungkinan belum punya kuota like.
+- Kesimpulan: API ada dan schema-nya benar, tapi like yang benar-benar tercatat belum terbukti untuk akun guest baru.
+
 Catatan implementasi decoder:
 
 - Codec ada di `src/protobuf.mjs` (tanpa `protobufjs`); mendukung varint, length-delimited, fixed64/double, fixed32/float, repeated unpacked maupun packed, dan melewati field tak dikenal dengan aman.

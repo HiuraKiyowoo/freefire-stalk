@@ -560,3 +560,33 @@ export async function searchAccount(session, keyword, obVersion) {
   );
   return result.infos || [];
 }
+
+/**
+ * Kirim satu like ke profil player.
+ * Payload: protobuf field 1 = target UID, field 2 = region, lalu AES-128-CBC.
+ */
+export async function likeProfile(session, targetUid, region = 'ID', obVersion) {
+  requireSession(session);
+  const target = String(targetUid ?? '');
+  if (!/^\d+$/.test(target)) throw new FreeFireError('target uid must be numeric', { code: 'INVALID_UID' });
+  const version = await getVersionInfo(obVersion);
+  const body = encryptPayload(encodeFields([
+    [1, BigInt(target)], // CSLikeProfileReq.target_id: uint64
+    [2, String(region || 'ID').toUpperCase()],
+  ]));
+  const url = `${String(session.serverUrl).replace(/\/+$/, '')}/LikeProfile`;
+  const headers = {
+    ...getCommonHeaders(version.releaseVersion),
+    Authorization: `Bearer ${session.token}`,
+    'Content-Type': 'application/octet-stream',
+  };
+  try {
+    const response = await request(url, { headers, body });
+    return { success: true, status: response.status };
+  } catch (error) {
+    throw new FreeFireError(`/LikeProfile failed: ${error.message}`, {
+      status: error.status,
+      code: error.code,
+    });
+  }
+}

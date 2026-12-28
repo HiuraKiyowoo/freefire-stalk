@@ -8,6 +8,7 @@ import {
   getPlayerProfile,
   getPlayerStats,
   searchAccount as requestSearchAccount,
+  likeProfile as requestLikeProfile,
 } from './src/protocol.mjs';
 
 /**
@@ -48,24 +49,37 @@ export class FreeFireSession {
  */
 export const registerGuest = async (region = 'ID', options = {}) => {
   const reg = String(region || 'ID').toUpperCase();
-  const attempts = Math.max(1, options.registerRetries ?? 3);
+  const verifyAttempts = Math.max(1, options.registerRetries ?? 3);
+  const createAttempts = Math.max(1, options.createRetries ?? 2);
   let lastError = null;
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+
+  for (let create = 0; create < createAttempts; create += 1) {
     try {
       const cred = await registerGuestAccount(reg, options.nickname ?? null, options.obVersion);
-      // Verifikasi bahwa akun benar-benar bisa dipakai MajorLogin.
-      const verify = await loginAccount(cred.uid, cred.passwordHash, reg, options.obVersion);
-      return {
-        ...cred,
-        region: reg,
-        accountId: verify.accountId,
-        serverUrl: verify.serverUrl,
-      };
+      // MajorRegister kadang HTTP 200 tapi akun belum aktif. Tunggu lalu login ulang
+      // dengan kredensial yang sama (jangan daftar akun baru tiap retry).
+      for (let attempt = 0; attempt < verifyAttempts; attempt += 1) {
+        try {
+          const verify = await loginAccount(cred.uid, cred.passwordHash, reg, options.obVersion);
+          return {
+            ...cred,
+            region: reg,
+            accountId: verify.accountId,
+            serverUrl: verify.serverUrl,
+          };
+        } catch (error) {
+          lastError = error;
+          if (attempt < verifyAttempts - 1) {
+            await sleep((options.retryDelay ?? 1500) * (attempt + 1));
+          }
+        }
+      }
     } catch (error) {
       lastError = error;
-      if (attempt < attempts - 1) await sleep((options.retryDelay ?? 1500) * (attempt + 1));
     }
+    if (create < createAttempts - 1) await sleep((options.retryDelay ?? 1500) * 2);
   }
+
   throw new FreeFireError(`guest registration failed: ${lastError?.message || 'unknown error'}`, {
     status: lastError?.status,
     code: lastError?.code || 'REGISTER_FAILED',
@@ -194,6 +208,13 @@ export const searchAccount = async (session, keyword) => {
   return withReauth(s, (auth) => requestSearchAccount(auth, keyword, s.options.obVersion));
 };
 
+/** Kirim satu like ke profil player. */
+export const likeProfile = async (session, targetUid, options = {}) => {
+  const s = requireSession(session);
+  const region = String(options.region || s.region || 'ID').toUpperCase();
+  return withReauth(s, (auth) => requestLikeProfile(auth, targetUid, region, s.options.obVersion));
+};
+
 /** Item/outfit yang dipakai player (ID mentah dari profil; tanpa database item eksternal). */
 export const gameItems = async (session, uid) => {
   const profile = await gameProfile(session, uid);
@@ -300,6 +321,7 @@ export default {
   gameProfile,
   gameStats,
   searchAccount,
+  likeProfile,
   gameItems,
   playerProfile,
   playerStats,
