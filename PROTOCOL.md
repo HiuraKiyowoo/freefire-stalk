@@ -1,0 +1,168 @@
+# Catatan Analisis Free Fire (com.dts.freefireth)
+
+Dokumen ini mencatat hasil analisis APK Free Fire yang terpasang di device dan protokol yang berhasil direplikasi.
+
+## 1. APK yang dianalisis
+
+Diambil langsung dari perangkat lewat `pm path com.dts.freefireth`:
+
+| File | Ukuran | Isi penting |
+|---|---|---|
+| `base.apk` | 14.787.901 B | `classes.dex` 12,3 MB, `classes2-4.dex`, `assets/android/versioninfo` = `1.135.1` |
+| `split_config.arm64_v8a.apk` | 84.756.996 B | `libil2cpp.so` 181.263.608 B, `libunity.so` 20.984.680 B, `libGGP.so` 9.580.632 B, `libanogs.so` 5.537.616 B, `libanort.so` 1.883.272 B, `libgpdeku.so` 376.904 B, `libvodka.so` 4.223.296 B, `libFFWebRequest.so` 2.742.072 B |
+| `split_asset_pack_install_time.apk` | 340.705.119 B | `assets/bin/Data/Managed/Metadata/global-metadata.dat` 45.767.356 B |
+
+Identitas terpasang:
+- `versionName = 1.135.1`
+- `versionCode = 2019121489`
+- Saat pengujian, server live melaporkan client terbaru **1.135.8**, release **OB56**, negara IP **ID**.
+
+## 2. Dump IL2CPP
+
+`libil2cpp.so` + `global-metadata.dat` (metadata IL2CPP v31, magic `0xFAB11BAF`) di-dump dengan [hv-toolkit/phantom-dumper](https://github.com/hv-toolkit/phantom-dumper):
+
+```
+images: 49
+types: 44.772
+fields: 328.888
+methods: 345.297 (337.545 punya alamat/RVA)
+string literals: 52.133
+```
+
+Catatan obfuscation:
+- String di `libil2cpp.so` sebagian besar diobfuscate (banyak string dummy `GGG...`; string seperti `freefiremobile.com`, `garena.com`, `encrypt` tidak muncul plaintext).
+- Nama class/method di metadata tetap terbaca (namespace `GCommon`, `COW`, `proto`, `tcp`, `message`, `GarenaMSDK`, dll).
+- Anti-cheat: `libanogs.so` (`AnoSDKInit@ANO`, `JNI_OnLoad@ANO`) dan `libanort.so`.
+- SDK login Garena: `libGGP.so` (tanpa string URL plaintext).
+- Voice: `libvodka.so`.
+
+## 3. Class penting hasil dump
+
+| Class | Peran |
+|---|---|
+| `GCommon.NetworkCryptologyUtil` | `TeaEncrypt` / `TeaDecrypt`, `XorEncrypt` / `XorDecrypt`, `SipHash24`, `SipHash13`, `XorStream`, `XorTag` |
+| `GCommon.ServiceClient2` | Client koneksi ke lobby/chat: `Connect(addr, port)`, `Send(cmd, data, byteCount, region)`, `RegisterHandler<T>` |
+| `GCommon.TCPSession2` | Session TCP di atas `TcpClient` |
+| `GCommon.TCPMsgPacket` | Paket: `Cmd` (byte), `Region` (byte), `Length`, `Data[]` |
+| `GCommon.NetworkMessageDispatcher` | Dispatch handler per command (`RegisterHandler`, `Invoke`) |
+| `GCommon.AccessValidInfo` | `kts`, `ak`, `aiv`, `accountID` — kunci validasi akses/sesi |
+| `GCommon.NetworkCryptologyUtil.XorEncrypt/XorDecrypt` | Enkripsi payload memakai `nonce` + `cmd` + `XorKeyCache` |
+| `COW.ServiceConnectionManager` | `UpdateAccessValidInfo(kts, ak, aiv, accountID)`, `ConnectToLobbyService(url)`, `ConnectToChatService(url)` |
+| `COW.LobbyServiceConnectionHandler` | `Connect(addr, port)`, `GetLobbyEndpoint()` |
+| `COW.UIModelLogin` | Alur login UI, `RequestLogin()`, `RequestLoginGetProfile(...)`, `ProcessSuccessfulLogin(...)` |
+| `GarenaMSDK.GarenaMSDKMgr` | `appId`, `appKey`, `appPushKey`, `InitSDK(...)`, `OpenID`, `AccessToken` |
+| `GarenaMSDK.SDKLogin` | `Login(platform, ...)`, `LoginResp { openID, accessToken, platform, ... }` |
+| `proto.MajorLoginRes` | `account_id`, `token`, `server_url`, `ttl`, `kts`, `ak`, `aiv`, `emulator_score`, `lock_region`, `ip_region`, `connection_seed`, … |
+| `proto.PlayerPersonalShow*` | Request/response profil pemain |
+| `proto.PlayerStats*`, `proto.PlayerTCStats*` | Statistik BR / Clash Squad |
+
+Class/field lain yang relevan: `GCommon.NetworkImpl`, `GCommon.NetworkSession`, `GCommon.MultiNetworkSession`, `COW.GamePlay.PlayerNetwork`, `COW.GamePlay.PlayerNetworkToken`, `COW.MultiplePlayerCSGame`, `GCommon.NetworkUtils` (termasuk `ParseUDPHeadSecret`), `GCommon.TCPParameters`, `GCommon.FileInfoEncryptionHelper`, `GCommon.ResDecryption`.
+
+## 4. Alur protokol yang berhasil dipakai
+
+Endpoint di bawah adalah yang dipakai oleh package referensi `@wyzro/freefire-apis` v3.3.0 (GPL-3.0) dan berhasil diuji live.
+
+### 4.1 Version discovery
+
+`GET https://version.ggwhitehawk.com/live/ver.php` (mirror konfigurasi versi; di APK juga ada host resmi seperti `version.mocoindia.com`, `version.common.redflamenco.com`, `version-internal.garenanow.com`, `sbt-auth.garenanow.com`, `testconnect.garena.com`, `connect.garena.com`).
+
+Parameter: `version`, `lang`, `device=android`, `channel=3rd_party`, `appstore=thirdparty`, `region`, `release_version`, `device_name`, `device_CPU`, `device_GPU`, `device_mem`, dst.
+
+Field penting dari response:
+- `server_url` → host login, saat ini `https://loginbp.ppmainecoonghj.com/`
+- `remote_version` → client version (`1.135.8`)
+- `latest_release_version` → `OB56`
+- `client_version_code` / `version_code` → `2019121503`
+- `country_code`, `client_ip`, `cdn_url`, `abhotupdate_cdn_url`, dll.
+
+### 4.2 Registrasi akun guest
+
+`POST https://100067.connect.garena.com/api/v2/oauth/guest:register`
+
+Body JSON:
+
+```json
+{
+  "client_id": 100067,
+  "client_type": 2,
+  "source": 2,
+  "app_id": 100067,
+  "password": "<SHA256(password) hex UPPERCASE>"
+}
+```
+
+Header: `Authorization: Signature <HMAC-SHA256(body, client_secret)>`, `Content-Type: application/json`.
+
+Response: `data.uid` (UID guest).
+
+### 4.3 Garena OAuth guest token
+
+`POST https://ffmconnect.live.gop.garenanow.com/oauth/guest/token/grant`
+
+Form: `uid`, `password` (hash), `response_type=token`, `client_type=2`, `client_secret`, `client_id=100067`.
+
+Response: `access_token`, `open_id`.
+
+### 4.4 MajorRegister
+
+`POST {server_url}/MajorRegister`
+
+Header umum:
+```
+User-Agent: UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)
+ReleaseVersion: OB56
+X-GA-SV: <unix time detik>
+X-GA: v1 1
+X-Unity-Version: 2018.4.12f1
+Content-Type: application/x-www-form-urlencoded
+```
+
+Body = **AES-128-CBC** dari protobuf `MajorRegister.request` (field 1 nickname, 2 access_token, 3 openid, 14 openid ter-XOR, 15 bahasa, 20 client_version, 22 random bytes, dll).
+
+Konstanta AES (bisa berubah tiap OB):
+- Key: `4>!?DMF*4U+:T$.4`
+- IV: `tru1*eN!tIC.b}j~`
+
+### 4.5 MajorLogin
+
+`POST {server_url}/MajorLogin`
+
+Body = AES-128-CBC dari protobuf `MajorLogin.request` (field penting: `3` eventtime, `4` gameid `"free fire"`, `7` clientversion, `20` clientip, `22` openid, `26` region, `29` access token, `83` client_version_code, `94` secureToken, `95` sessionId, `96` refreshRates, `99`/`100` platform, dll).
+
+Response: **64 byte prefix** + protobuf `MajorLoginRes`:
+- field 1: `account_id`
+- field 2: `region`
+- field 8: `token` (JWT, diawali `eyJ...`) → dipakai sebagai `Authorization: Bearer <token>`
+- field 10: `server_url` (host API game, saat ini `https://clientbp.ppmainecoonghj.com`)
+- field 13: `blacklist` (kalau akun dibanned)
+- field 18 `kts`, 22 `ak`, 23 `aiv` (kunci validasi akses ke lobby)
+- field 24 `ffanti_url`, 25 `ffanti_detail`, dll.
+
+**Error yang terlihat saat analisis:**
+- HTTP 404 body `{"type":"account_not_found","msg":"account not found"}` → akun guest/Garena belum terdaftar di game (MajorRegister belum berhasil, walaupun HTTP 200).
+- HTTP 429 di endpoint token grant → rate limit; perlu jeda/retry.
+
+### 4.6 API game (setelah login)
+
+Semua request: `POST {server_url}{path}` dengan header `Authorization: Bearer <token>`; body = protobuf request yang dienkripsi AES-128-CBC.
+
+| Path | Protobuf | Isi |
+|---|---|---|
+| `/GetPlayerPersonalShow` | `PlayerPersonalShow.proto` (`request`/`response`) | `accountId`, `callSignSrc=7`, `needGalleryInfo=true` → profil: `basicinfo` (`accountid`, `nickname`, `region`, `level`, `exp`, `liked`, `lastloginat`, `createat`), `profileinfo`, `clanbasicinfo`, `captainbasicinfo`, `petinfo`, `socialinfo`, `diamondcostres`, `creditscoreinfo`, `preveterantype`, `modestatssummaryinfo`, `mmrlist`, `news`, dll. |
+| `/GetPlayerStats` | `PlayerStats.proto` | `accountid`, `matchmode` (0 career, 1 normal, 2 ranked) → `solostats`, `duostats`, `quadstats` (masing-masing `gamesplayed`, `wins`, `kills`, `detailedstats{...}`). |
+| `/GetPlayerTCStats` | `PlayerCSStats.proto` | `accountid`, `gamemode=15`, `matchmode` (0 career, 1 normal, 6 ranked) → `csstats` (`gamesplayed`, `wins`, `kills`, `detailedstats{mvpcount, doublekills, ...}`). |
+| `/FuzzySearchAccountByName` | `SearchAccountByName.proto` | `keyword` (min. 3 karakter) → `infos[]` (`accountid`, `nickname`, `region`, `level`, `liked`, `lastloginat`, `createat`). |
+
+Response API game **tidak** dienkripsi; langsung protobuf.
+
+## 5. Kenapa berbeda dari MLBB
+
+| | MLBB | Free Fire |
+|---|---|---|
+| Transport | TCP mentah, framing SDP buatan sendiri | HTTPS + Protobuf |
+| Login | Template `Cmd_Login_Auth_CS` (SDP) | Garena OAuth guest → MajorRegister → MajorLogin (AES-128-CBC + secure token per OB) |
+| Enkripsi payload | Tidak ada | AES-128-CBC untuk request; token JWT Bearer |
+| Sumber data | Server zone TCP (profile/stats/history) | Endpoint HTTPS standar (`/GetPlayerPersonalShow`, `/GetPlayerStats`, `/GetPlayerTCStats`, `/FuzzySearchAccountByName`) |
+| Proteksi | Ringan | IL2CPP 181 MB, string obfuscation, `libanogs.so`/`libanort.so`, Garena `libGGP.so` |
+
+Hasilnya untuk Free Fire justru lebih mudah dipakai: cukup HTTP request biasa setelah punya akun guest, tapi butuh token Garena yang valid dan API key/secure token yang berubah mengikuti update OB.

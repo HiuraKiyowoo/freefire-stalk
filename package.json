@@ -1,0 +1,36 @@
+{
+  "name": "freefire-stalk",
+  "version": "1.0.0",
+  "description": "Free Fire player profile/stats fetcher via Garena MajorLogin + Protobuf HTTPS API",
+  "type": "module",
+  "main": "./freefire.mjs",
+  "exports": {
+    ".": "./freefire.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node test.mjs"
+  },
+  "keywords": [
+    "freefire",
+    "free-fire",
+    "garena",
+    "mlbb-style",
+    "stalk",
+    "protobuf"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HiuraKiyowoo/freefire-stalk.git"
+  },
+  "homepage": "https://github.com/HiuraKiyowoo/freefire-stalk#readme",
+  "bugs": {
+    "url": "https://github.com/HiuraKiyowoo/freefire-stalk/issues"
+  },
+  "dependencies": {
+    "@wyzro/freefire-apis": "^3.3.0"
+  }
+}
