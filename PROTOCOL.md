@@ -252,11 +252,59 @@ Catatan implementasi decoder:
 - `gameItems` mengembalikan ID mentah dari profil, bukan nama item dari database eksternal.
 - Konstanta OB (AES key/IV, secure token, versi client) bisa di-override lewat env `FF_AES_KEY`, `FF_AES_IV`, `FF_LOGIN_SECURE_TOKEN`, `FF_RELEASE_VERSION`, `FF_CLIENT_VERSION`, `FF_CLIENT_VERSION_CODE`, `FF_VERSION_URLS`.
 
-## 5. Kenapa berbeda dari MLBB
+## 5. Match / TCP gateway (belum diimplementasi)
+
+Tidak ada endpoint HTTP untuk memulai match. Mulai matchmaking, masuk room, dan masuk game server semuanya lewat **TCP gateway**, bukan HTTPS.
+
+### 5.1 Alamat dan framing
+
+- Alamat gateway ada di response `/GetLoginData` (contoh saat tes region ID: `103.248.58.70:39698`). Port terbuka dan menerima TCP, tapi server diam sampai client bicara dulu.
+- Frame = `TCPMsgPacket`: `Cmd` (1 byte), `Region` (1 byte), `Length` (int32 LE), `Data` (`Length` byte protobuf/JSON).
+- Koneksi dipegang `TCPSession2(token, tag, AccessValidInfo)`. `AccessValidInfo { kts, ak, aiv, accountID }` berasal dari `MajorLoginRes` (`ak`, `aiv`, `kts`), jadi payload TCP dienkripsi AES dengan kunci dari login.
+- Paket init: `Cmd` acak 101-150 (`0x65..0x96`), payload berisi watermark dari `CalcInitWatermark(serverAddr, serverPort, key)`. Heartbeat memakai `Cmd` 151-255.
+
+### 5.2 Proto id (dipulihkan dari global-metadata)
+
+`dump.cs` menghapus nilai enum (semua tampil `// 0x0`). Nilainya ada di `global-metadata.dat` (metadata v31): tabel `fieldDefaultValues` (12 byte per entri: `fieldIndex`, `typeIndex`, `dataIndex`) menunjuk ke `fields` (12 byte: `nameIndex`, `typeIndex`, `token`) dan ke blob `fieldAndParameterDefaultValueData`. Dengan memetakan `fieldIndex` ke `Il2CppTypeDefinition` (88 byte: `fieldStart` di offset 32, `field_count` di offset 68) didapat enum per tipe. Hasil yang dipakai ada di `data/proto-ids.json`.
+
+Yang penting:
+
+| Enum | Nama | Id |
+|---|---|---|
+| login_sec | SEC_PLAYER_LOGIN | 12 |
+| lobby_matchmaking | START / CANCEL / GROUPSTART | 2 / 4 / 6 |
+| lobby_matchmaking | MATCHMAKINGSUSS_NTF | 10 |
+| lobby_matchmaking | START_NTF / STOP_NTF | 22 / 28 |
+| lobby_matchmaking | SOCIALMATCHMAKINGSTART | 64 |
+| room | CREATE / JOIN / START | 4 / 6 / 22 |
+| room | MATCHMAKINGSUSS_NTF | 32 |
+| group | CREATE / JOINROOM / START_ROOM_MATCHMAKING | 2 / 38 / 90 |
+| gameserver | PLAYERLOGIN / ENDMATCH | 4 / 8 |
+
+### 5.3 Alur
+
+```
+TCP connect ke gateway
+  init package (cmd acak 101-150 + watermark)
+  SEC_PLAYER_LOGIN (12)
+  matchmaking START (2) / room CREATE+START / group START_ROOM_MATCHMAKING
+  MATCHMAKINGSUSS_NTF -> match_id, server_addr, secret, prepare_token, map_id, game_mode
+  connect game server (UDP, fast protocol)
+  PLAYERLOGIN (4) -> main match
+  ENDMATCH (8)
+```
+
+Setelah match selesai, like dikirim lewat HTTP: `/SendMatchLikeInfo` dengan `CSSendMatchLikeInfoReq { uint64 match_id = 1; uint32 game_mode = 2; uint32 match_mode = 3; repeated LikeReceiverInfo like_receiver_list = 4; uint32 season_id = 5; string workshop_code = 6; }` dan `LikeReceiverInfo { uint64 account_id = 1; string region = 2; MatchLikeSource like_source = 3; bool is_friend = 4; }`.
+
+Ini menjelaskan like profile: tombol like ada di halaman hasil match (`OnClickLikeBtn(MatchLikeSource)`), jadi server butuh konteks match. `LikeProfile` standalone dibalas 200 kosong tapi tidak mencatat apa-apa.
+
+Belum diimplementasi: butuh decoder protobuf untuk tiap pesan TCP, protokol UDP game server, dan simulasi match. Itu proyek terpisah dari module HTTP ini.
+
+## 6. Kenapa berbeda dari MLBB
 
 | | MLBB | Free Fire |
 |---|---|---|
-| Transport | TCP mentah, framing SDP buatan sendiri | HTTPS + Protobuf |
+| Transport | TCP mentah, framing SDP buatan sendiri | HTTPS + Protobuf (API/lobby); TCP gateway + UDP game server (match) |
 | Login | Template `Cmd_Login_Auth_CS` (SDP) | Garena OAuth guest → MajorRegister → MajorLogin (AES-128-CBC + secure token per OB) |
 | Enkripsi payload | Tidak ada | AES-128-CBC untuk request; token JWT Bearer |
 | Sumber data | Server zone TCP (profile/stats/history) | Endpoint HTTPS standar (`/GetPlayerPersonalShow`, `/GetPlayerStats`, `/GetPlayerTCStats`, `/FuzzySearchAccountByName`) |

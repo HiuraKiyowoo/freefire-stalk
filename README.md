@@ -215,6 +215,8 @@ Hasil uji dengan 2 akun guest baru:
 
 Artinya HTTP 200 di endpoint ini **bukan bukti like berhasil**. APK punya `DailyLikesLimitDesc { level, daily_limit }` dan alur like dari UI/match result; akun guest baru tanpa progres game kemungkinan belum punya kuota like. Untuk like yang benar-benar tercatat, akun bot perlu akun game yang sudah punya level/progres.
 
+Tombol like di client ada di halaman hasil match (`OnClickLikeBtn(MatchLikeSource)`), dan like setelah match dikirim lewat `/SendMatchLikeInfo` dengan `match_id` + `like_receiver_list`. Jadi like kemungkinan butuh konteks match. Alur match sendiri lewat TCP gateway, bukan HTTP - detail dan proto id yang sudah dipulihkan ada di `PROTOCOL.md` §5.
+
 ## Join clan / guild
 
 `/RequestJoinClan` sudah diimplementasikan dari schema APK:
