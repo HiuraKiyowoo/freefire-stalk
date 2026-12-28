@@ -220,7 +220,17 @@ Hasil uji akun guest:
 - `GetAccountInfoByAccountID` dengan account id bot → `BR_ACCOUNT_NOT_FOUND`; player asli → 200 dengan region `ID`.
 - `ConfirmFriendRequest` tanpa request aktif → `BR_FRIEND_NO_REQUEST` (atau HTTP 429 kalau terlalu cepat).
 
-Kesimpulan: account id dari MajorLogin adalah identitas login Garena, bukan player UID game. Guest tidak punya record player/region sehingga alur teman tidak bisa diselesaikan.
+Kesimpulan: account id dari MajorLogin adalah identitas login Garena, bukan player UID game. Guest tidak punya record player/region sehingga alur teman tidak bisa diselesaikan - kecuali record player dibuat dulu dengan `/GetLoginData` (`initPlayer`). Setelah itu `GetPlayerPersonalShow` untuk akun sendiri berhasil (level 2, region ID). Uji ulang alur teman setelah `initPlayer` belum dilakukan karena akun uji kena blacklist `Protection Bypass`.
+
+### 4.10 Inisialisasi player (`/GetLoginData`)
+
+`POST /GetLoginData` dengan body kosong (AES-encrypted empty protobuf) → HTTP 200 sekitar 975 byte. Efeknya membuat record player untuk akun yang sudah MajorLogin tapi belum punya profil:
+
+- `GetAccountInfoByAccountID` sebelum: `BR_ACCOUNT_NOT_FOUND`.
+- Setelah: 200, nickname + region `ID`.
+- `GetPlayerPersonalShow`: 200, level 2.
+
+`/ChooseRegion` tetap `BR_ACCOUNT_UPDATE_REGION_FAILED` walau record sudah ada.
 
 Catatan implementasi decoder:
 

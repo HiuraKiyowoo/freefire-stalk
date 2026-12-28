@@ -12,6 +12,7 @@ import {
   searchClan as requestSearchClan,
   getClanInfo as requestClanInfo,
   requestJoinClan as requestJoinClan,
+  initPlayer as requestInitPlayer,
   addFriend as requestAddFriend,
   confirmFriend as requestConfirmFriend,
 } from './src/protocol.mjs';
@@ -242,6 +243,15 @@ export const joinClan = async (session, clanId, options = {}) => {
 };
 
 /**
+ * Jadikan akun guest player in-game (POST /GetLoginData).
+ * Setelah ini profil sendiri bisa dibaca dan fitur player lain terbuka.
+ */
+export const initPlayer = async (session) => {
+  const s = requireSession(session);
+  return withReauth(s, (auth) => requestInitPlayer(auth, s.options.obVersion));
+};
+
+/**
  * Kirim permintaan pertemanan ke target UID.
  * Catatan: akun guest belum punya identitas player in-game, server menolak
  * dengan BR_FRIEND_NOT_SAME_REGION.
@@ -367,6 +377,7 @@ export default {
   searchClan,
   clanInfo,
   joinClan,
+  initPlayer,
   addFriend,
   confirmFriend,
   gameItems,

@@ -276,7 +276,23 @@ export async function majorRegister(nickname, accessToken, openId, region, obVer
     Authorization: 'Bearer',
   };
   try {
-    await request(registerUrl, { headers, body: encryptedBody });
+    const { buffer } = await request(registerUrl, { headers, body: encryptedBody });
+    const fields = parseFields(buffer);
+    const value = (n) => fields.get(n)?.[0]?.value;
+    const asString = (n) => {
+      const entry = fields.get(n)?.[0];
+      return entry && Buffer.isBuffer(entry.value) ? entry.value.toString('utf8') : '';
+    };
+    // MajorRegisterRes: account_id=1, first_game_open=2, br_tutorial_open=3,
+    // cs_tutorial_open=4, basic_guide_open=6, is_nickname_success=7, nickname=8.
+    return {
+      accountId: value(1) !== undefined ? String(value(1)) : '',
+      firstGameOpen: Boolean(value(2)),
+      brTutorialOpen: Boolean(value(3)),
+      csTutorialOpen: Boolean(value(4)),
+      isNicknameSuccess: Boolean(value(7)),
+      nickname: asString(8),
+    };
   } catch (error) {
     throw new FreeFireError(`Major registration failed: ${error.message}`, {
       status: error.status,
@@ -439,8 +455,17 @@ export async function registerGuestAccount(region = 'ID', nickname = null, obVer
   const uid = await guestRegister(passwordHash);
   const garena = await getGarenaAccessToken(uid, passwordHash);
   const autoNickname = nickname || `senos${Math.floor(Math.random() * 9999) + 1}`;
-  await majorRegister(autoNickname, garena.accessToken, garena.openId, reg, obVersion);
-  return { uid, password, passwordHash, region: reg, nickname: autoNickname };
+  const registered = await majorRegister(autoNickname, garena.accessToken, garena.openId, reg, obVersion);
+  return {
+    uid,
+    password,
+    passwordHash,
+    region: reg,
+    nickname: registered.nickname || autoNickname,
+    registerAccountId: registered.accountId,
+    firstGameOpen: registered.firstGameOpen,
+    isNicknameSuccess: registered.isNicknameSuccess,
+  };
 }
 
 export async function loginAccount(uid, passwordHash, region = 'ID', obVersion) {
@@ -648,6 +673,34 @@ export async function requestJoinClan(session, clanId, applicationType = 0, obVe
     return { success: true, status: response.status };
   } catch (error) {
     throw new FreeFireError(`/RequestJoinClan failed: ${error.message}`, {
+      status: error.status,
+      code: error.code,
+    });
+  }
+}
+
+/**
+ * Inisialisasi player in-game: POST /GetLoginData dengan body kosong.
+ *
+ * Setelah MajorLogin, akun guest belum punya record player
+ * (GetAccountInfoByAccountID -> BR_ACCOUNT_NOT_FOUND). Panggilan ini membuat
+ * record-nya: profil, level, dan region jadi ada, dan GetPlayerPersonalShow
+ * untuk account id sendiri berhasil.
+ */
+export async function initPlayer(session, obVersion) {
+  requireSession(session);
+  const version = await getVersionInfo(obVersion);
+  const url = `${String(session.serverUrl).replace(/\/+$/, '')}/GetLoginData`;
+  const headers = {
+    ...getCommonHeaders(version.releaseVersion),
+    Authorization: `Bearer ${session.token}`,
+    'Content-Type': 'application/octet-stream',
+  };
+  try {
+    const response = await request(url, { headers, body: encryptPayload(Buffer.alloc(0)) });
+    return { success: true, status: response.status, bytes: response.buffer.length };
+  } catch (error) {
+    throw new FreeFireError(`/GetLoginData failed: ${error.message}`, {
       status: error.status,
       code: error.code,
     });

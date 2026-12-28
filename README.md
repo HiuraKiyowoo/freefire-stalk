@@ -86,6 +86,7 @@ const acc = await registerGuest('ID');
 | `searchClan(session, keyword)` | Cari clan/guild dari nama (min. 3 karakter) → daftar `ClanInfo`. |
 | `clanInfo(session, clanId)` | Info clan/guild by ID (`level`, `capacity`, `member_num`, `entry_type`, `area_id`, dll.). |
 | `joinClan(session, clanId, options?)` | Ajukan join clan (`/RequestJoinClan`). Sukses = HTTP 200 kosong; butuh approval leader, belum jadi member. |
+| `initPlayer(session)` | Jadikan akun guest player in-game (`/GetLoginData`). Setelah ini profil sendiri bisa dibaca. |
 | `addFriend(session, targetUid, options?)` | **Eksperimental.** Kirim permintaan pertemanan (`/RequestAddingFriend`). Guest ditolak `BR_FRIEND_NOT_SAME_REGION`. |
 | `confirmFriend(session, adderUid)` | **Eksperimental.** Terima permintaan pertemanan (`/ConfirmFriendRequest`). |
 | `gameItems(session, uid)` | Item yang dipakai player dalam bentuk **ID mentah** (outfit, skill, weapon skin, pet) — tanpa database item eksternal. |
@@ -241,6 +242,27 @@ Hasil uji dengan akun guest:
 - Bikin clan sendiri (`/CreateClan`) butuh in-game coins: akun guest baru dapat `BR_INVENTORY_NOT_ENOUGH_COINS`.
 
 Jadi akun guest bisa **apply** clan, tapi tidak bisa langsung masuk tanpa approval, dan belum bisa bikin clan sendiri.
+
+## Dari guest jadi player in-game
+
+Akun guest baru cuma identitas login. Record player dibuat oleh:
+
+```js
+await initPlayer(session); // POST /GetLoginData, body kosong
+```
+
+Sebelum / sesudah (dites live):
+
+```
+GetAccountInfoByAccountID -> 400 BR_ACCOUNT_NOT_FOUND
+/GetLoginData            -> 200 (975-977 byte)
+GetAccountInfoByAccountID -> 200 (nickname, region ID)
+GetPlayerPersonalShow     -> 200 level 2, region ID
+```
+
+Setelah itu akun punya profil, region, dan bisa dipakai untuk fitur player lain. `/ChooseRegion` tetap balas `BR_ACCOUNT_UPDATE_REGION_FAILED` walau record sudah ada.
+
+Catatan: setelah probing berat, akun guest bisa kena blacklist `Protection Bypass` saat MajorLogin. Jangan spam request.
 
 ## Tambah teman (eksperimental)
 
