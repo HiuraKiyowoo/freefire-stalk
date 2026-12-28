@@ -179,6 +179,25 @@ Catatan hasil uji dengan 2 akun guest baru:
 - APK punya `DailyLikesLimitDesc { uint32 level; uint32 daily_limit; }`; akun guest baru tanpa progres kemungkinan belum punya kuota like.
 - Kesimpulan: API ada dan schema-nya benar, tapi like yang benar-benar tercatat belum terbukti untuk akun guest baru.
 
+### 4.8 Clan / guild (eksperimental)
+
+Endpoint yang dipakai (semua `POST`, body AES-128-CBC):
+
+| Path | Request | Response |
+|---|---|---|
+| `/FuzzySearchClanByName` | `CSClanNameReq { string clan_name = 1; }` | `infos[]` = `ClanInfo` |
+| `/GetClanInfoByClanID` | `CSClanIDReq { uint64 clan_id = 1; }` | `ClanInfo` |
+| `/RequestJoinClan` | `CSJoinClanReq { uint64 clan_id = 1; ApplicationType application_type = 2; }` | HTTP 200 kosong (sukses) |
+| `/QuitClan` | `CSQuitClanReq { uint64 clan_id = 1; }` | HTTP 200 kosong kalau member |
+
+`ClanInfo` yang penting: `clan_id` (1), `clan_name` (2), `captain_id` (4), `clan_level` (5), `capacity` (6), `member_num` (7), `entry_level` (8), `entry_type` (9), `slogan` (12), `region` (13), `honor_point` (16), `area_id` (20), `play_style` (21), `clan_badge_id` (25).
+
+Hasil uji akun guest:
+
+- `RequestJoinClan` pertama: 200 kosong; ulang: `BR_CLAN_SAME_CLAN_REQUEST`; clan lain: `BR_CLAN_TOO_MANY_UNDEALT_REQUESTS`.
+- `QuitClan`: `BR_CLAN_NOT_MEMBER_OF_CLAN` → join baru sebatas aplikasi, member butuh approval leader/admin.
+- `CreateClan`: nama valid + `clan_badge_id` valid (mis. 10) tetapi `BR_INVENTORY_NOT_ENOUGH_COINS` → akun guest tanpa saldo game.
+
 Catatan implementasi decoder:
 
 - Codec ada di `src/protobuf.mjs` (tanpa `protobufjs`); mendukung varint, length-delimited, fixed64/double, fixed32/float, repeated unpacked maupun packed, dan melewati field tak dikenal dengan aman.

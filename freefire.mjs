@@ -9,6 +9,9 @@ import {
   getPlayerStats,
   searchAccount as requestSearchAccount,
   likeProfile as requestLikeProfile,
+  searchClan as requestSearchClan,
+  getClanInfo as requestClanInfo,
+  requestJoinClan as requestJoinClan,
 } from './src/protocol.mjs';
 
 /**
@@ -215,6 +218,27 @@ export const likeProfile = async (session, targetUid, options = {}) => {
   return withReauth(s, (auth) => requestLikeProfile(auth, targetUid, region, s.options.obVersion));
 };
 
+/** Cari clan/guild berdasarkan nama (minimal 3 karakter). */
+export const searchClan = async (session, keyword) => {
+  const s = requireSession(session);
+  return withReauth(s, (auth) => requestSearchClan(auth, keyword, s.options.obVersion));
+};
+
+/** Info clan/guild berdasarkan clan ID. */
+export const clanInfo = async (session, clanId) => {
+  const s = requireSession(session);
+  return withReauth(s, (auth) => requestClanInfo(auth, clanId, s.options.obVersion));
+};
+
+/**
+ * Ajukan join clan. Sukses = HTTP 200 kosong (permintaan menunggu approval leader),
+ * bukan langsung jadi member.
+ */
+export const joinClan = async (session, clanId, options = {}) => {
+  const s = requireSession(session);
+  return withReauth(s, (auth) => requestJoinClan(auth, clanId, options.applicationType ?? 0, s.options.obVersion));
+};
+
 /** Item/outfit yang dipakai player (ID mentah dari profil; tanpa database item eksternal). */
 export const gameItems = async (session, uid) => {
   const profile = await gameProfile(session, uid);
@@ -322,6 +346,9 @@ export default {
   gameStats,
   searchAccount,
   likeProfile,
+  searchClan,
+  clanInfo,
+  joinClan,
   gameItems,
   playerProfile,
   playerStats,

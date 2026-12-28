@@ -590,3 +590,66 @@ export async function likeProfile(session, targetUid, region = 'ID', obVersion) 
     });
   }
 }
+
+/**
+ * Cari clan/guild berdasarkan nama (minimal 3 karakter).
+ * Endpoint: POST /FuzzySearchClanByName dengan CSClanNameReq { clan_name = 1 }.
+ */
+export async function searchClan(session, keyword, obVersion) {
+  const text = String(keyword ?? '');
+  if (text.length < 3) {
+    throw new FreeFireError('Search keyword must be at least 3 characters long.', { code: 'INVALID_KEYWORD' });
+  }
+  const result = await apiPost(
+    session,
+    '/FuzzySearchClanByName',
+    [[1, text]],
+    SCHEMAS.ClanSearch,
+    obVersion,
+  );
+  return result.infos || [];
+}
+
+/** Info clan/guild: POST /GetClanInfoByClanID dengan CSClanIDReq { clan_id = 1 }. */
+export async function getClanInfo(session, clanId, obVersion) {
+  return apiPost(
+    session,
+    '/GetClanInfoByClanID',
+    [[1, toUid(clanId)]],
+    SCHEMAS.ClanInfo,
+    obVersion,
+  );
+}
+
+/**
+ * Ajukan permintaan join clan: POST /RequestJoinClan dengan
+ * CSJoinClanReq { clan_id = 1, application_type = 0 }.
+ *
+ * Sukses = HTTP 200 body kosong (permintaan masuk antrean, belum jadi member).
+ * Error domain yang umum: BR_CLAN_SAME_CLAN_REQUEST (sudah ada permintaan aktif),
+ * BR_CLAN_TOO_MANY_UNDEALT_REQUESTS (hanya satu permintaan yang boleh menggantung).
+ */
+export async function requestJoinClan(session, clanId, applicationType = 0, obVersion) {
+  requireSession(session);
+  const id = toUid(clanId);
+  const version = await getVersionInfo(obVersion);
+  const body = encryptPayload(encodeFields([
+    [1, id],
+    [2, applicationType],
+  ]));
+  const url = `${String(session.serverUrl).replace(/\/+$/, '')}/RequestJoinClan`;
+  const headers = {
+    ...getCommonHeaders(version.releaseVersion),
+    Authorization: `Bearer ${session.token}`,
+    'Content-Type': 'application/octet-stream',
+  };
+  try {
+    const response = await request(url, { headers, body });
+    return { success: true, status: response.status };
+  } catch (error) {
+    throw new FreeFireError(`/RequestJoinClan failed: ${error.message}`, {
+      status: error.status,
+      code: error.code,
+    });
+  }
+}

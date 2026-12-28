@@ -330,6 +330,36 @@ const DiamondCostRes = {
   1: scalar('diamondcost', 'uint32'),
 };
 
+// ClanInfo: nama field mengikuti dump APK (proto.ClanInfo).
+const ClanInfo = {
+  1: scalar('clan_id', 'uint64'),
+  2: scalar('clan_name', 'string'),
+  3: scalar('create_at', 'uint64'),
+  4: scalar('captain_id', 'uint64'),
+  5: scalar('clan_level', 'uint32'),
+  6: scalar('capacity', 'uint32'),
+  7: scalar('member_num', 'uint32'),
+  8: scalar('entry_level', 'uint32'),
+  9: scalar('entry_type', 'uint32'),
+  10: scalar('clan_logo', 'string'),
+  11: scalar('announcement', 'string'),
+  12: scalar('slogan', 'string'),
+  13: scalar('region', 'string'),
+  14: scalar('misc', 'string'),
+  15: scalar('vice_captains', 'string'),
+  16: scalar('honor_point', 'uint32'),
+  17: scalar('race_point', 'uint32'),
+  18: scalar('last_gain_rp_at', 'uint64'),
+  19: scalar('claim_rp_award_at', 'uint64'),
+  20: scalar('area_id', 'uint32'),
+  21: scalar('play_style', 'uint32'),
+  22: scalar('entry_rank', 'uint32'),
+  23: scalar('deputy_captain', 'uint64'),
+  24: scalar('clan_arms', 'uint32'),
+  25: scalar('clan_badge_id', 'uint32'),
+  27: scalar('entry_cs_rank', 'uint32'),
+};
+
 const CreditScoreInfoBasic = {
   1: scalar('creditscore', 'uint32'),
   2: scalar('isinit', 'bool'),
@@ -438,5 +468,9 @@ export const SCHEMAS = {
   },
   SearchAccountByName: {
     1: repeatedMessage('infos', AccountInfoBasic),
+  },
+  ClanInfo,
+  ClanSearch: {
+    1: repeatedMessage('infos', ClanInfo),
   },
 };

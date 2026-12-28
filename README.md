@@ -83,6 +83,9 @@ const acc = await registerGuest('ID');
 | `gameStats(session, uid, mode?, matchType?)` | Statistik `mode: 'br' \| 'cs'`, `matchType: 'career' \| 'normal' \| 'ranked'`. |
 | `searchAccount(session, keyword)` | Cari akun dari nickname (min. 3 karakter). |
 | `likeProfile(session, targetUid, options?)` | **Eksperimental.** Kirim like ke profil target (`/LikeProfile`). Endpoint membalas HTTP 200 kosong; untuk akun guest baru like belum tentu tercatat (lihat catatan di bawah). |
+| `searchClan(session, keyword)` | Cari clan/guild dari nama (min. 3 karakter) → daftar `ClanInfo`. |
+| `clanInfo(session, clanId)` | Info clan/guild by ID (`level`, `capacity`, `member_num`, `entry_type`, `area_id`, dll.). |
+| `joinClan(session, clanId, options?)` | Ajukan join clan (`/RequestJoinClan`). Sukses = HTTP 200 kosong; butuh approval leader, belum jadi member. |
 | `gameItems(session, uid)` | Item yang dipakai player dalam bentuk **ID mentah** (outfit, skill, weapon skin, pet) — tanpa database item eksternal. |
 | `playerProfile(uid, options?)` | `guestLogin` + `gameProfile`. |
 | `playerStats(uid, options?)` | `guestLogin` + `gameStats` (`options.mode`, `options.matchType`). |
@@ -207,6 +210,35 @@ Hasil uji dengan 2 akun guest baru:
 - Target UID yang tidak ada juga dibalas HTTP 200.
 
 Artinya HTTP 200 di endpoint ini **bukan bukti like berhasil**. APK punya `DailyLikesLimitDesc { level, daily_limit }` dan alur like dari UI/match result; akun guest baru tanpa progres game kemungkinan belum punya kuota like. Untuk like yang benar-benar tercatat, akun bot perlu akun game yang sudah punya level/progres.
+
+## Join clan / guild
+
+`/RequestJoinClan` sudah diimplementasikan dari schema APK:
+
+```
+CSJoinClanReq {
+  uint64 clan_id        = 1;
+  ApplicationType type  = 2;   // default 0
+}
+```
+
+```js
+const clans = await searchClan(session, 'Indonesia');
+await clanInfo(session, clans[0].clan_id);
+await joinClan(session, clans[0].clan_id);
+// sukses: { success: true, status: 200 }  ← body kosong
+```
+
+Hasil uji dengan akun guest:
+
+- Permintaan pertama: **HTTP 200, body kosong**.
+- Permintaan ke clan yang sama lagi: `BR_CLAN_SAME_CLAN_REQUEST`.
+- Permintaan ke clan lain: `BR_CLAN_TOO_MANY_UNDEALT_REQUESTS` (hanya satu permintaan yang boleh menggantung).
+- `/QuitClan` membalas `BR_CLAN_NOT_MEMBER_OF_CLAN` → **join belum berarti member**.
+- Join baru sah setelah leader/admin clan approve (`/ApproveJoinClanApplication`) atau lewat invite (`/ApproveJoinClanInvitation`).
+- Bikin clan sendiri (`/CreateClan`) butuh in-game coins: akun guest baru dapat `BR_INVENTORY_NOT_ENOUGH_COINS`.
+
+Jadi akun guest bisa **apply** clan, tapi tidak bisa langsung masuk tanpa approval, dan belum bisa bikin clan sendiri.
 
 ## Rate limit
 
