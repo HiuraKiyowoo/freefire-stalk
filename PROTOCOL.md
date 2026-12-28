@@ -220,7 +220,19 @@ Hasil uji akun guest:
 - `GetAccountInfoByAccountID` dengan account id bot → `BR_ACCOUNT_NOT_FOUND`; player asli → 200 dengan region `ID`.
 - `ConfirmFriendRequest` tanpa request aktif → `BR_FRIEND_NO_REQUEST` (atau HTTP 429 kalau terlalu cepat).
 
-Kesimpulan: account id dari MajorLogin adalah identitas login Garena, bukan player UID game. Guest tidak punya record player/region sehingga alur teman tidak bisa diselesaikan - kecuali record player dibuat dulu dengan `/GetLoginData` (`initPlayer`). Setelah itu `GetPlayerPersonalShow` untuk akun sendiri berhasil (level 2, region ID). Uji ulang alur teman setelah `initPlayer` belum dilakukan karena akun uji kena blacklist `Protection Bypass`.
+Kesimpulan: account id dari MajorLogin adalah identitas login Garena, bukan player UID game. Guest tidak punya record player/region sehingga alur teman tidak bisa diselesaikan - kecuali record player dibuat dulu dengan `/GetLoginData` (`initPlayer`). Setelah itu `GetPlayerPersonalShow` untuk akun sendiri berhasil (level 2, region ID).
+
+Uji ulang dengan dua akun baru yang sudah `initPlayer`:
+
+```
+addFriend A->B      -> 200
+confirmFriend B<-A  -> 200
+GetFriendIDs A      -> 0a05fcb89afa48  (AccountIDSlice { account_ids = [19583638652] })
+```
+
+`AccountIDSlice { repeated uint64 account_ids = 1; }` - varint `fcb89afa48` = account id B. Jadi tambah teman berhasil.
+
+Like dari A ke B tetap HTTP 200 tapi `liked` B tidak berubah (`0 -> 0`); akun level 2 kemungkinan belum punya kuota like harian.
 
 ### 4.10 Inisialisasi player (`/GetLoginData`)
 

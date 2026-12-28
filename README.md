@@ -87,6 +87,7 @@ const acc = await registerGuest('ID');
 | `clanInfo(session, clanId)` | Info clan/guild by ID (`level`, `capacity`, `member_num`, `entry_type`, `area_id`, dll.). |
 | `joinClan(session, clanId, options?)` | Ajukan join clan (`/RequestJoinClan`). Sukses = HTTP 200 kosong; butuh approval leader, belum jadi member. |
 | `initPlayer(session)` | Jadikan akun guest player in-game (`/GetLoginData`). Setelah ini profil sendiri bisa dibaca. |
+| `friendIds(session)` | Daftar account id teman (`/GetFriendIDs`). |
 | `addFriend(session, targetUid, options?)` | **Eksperimental.** Kirim permintaan pertemanan (`/RequestAddingFriend`). Guest ditolak `BR_FRIEND_NOT_SAME_REGION`. |
 | `confirmFriend(session, adderUid)` | **Eksperimental.** Terima permintaan pertemanan (`/ConfirmFriendRequest`). |
 | `gameItems(session, uid)` | Item yang dipakai player dalam bentuk **ID mentah** (outfit, skill, weapon skin, pet) — tanpa database item eksternal. |
@@ -288,13 +289,32 @@ CSFriendReq {
 
 `/RequestAddingFriend`, `/ConfirmFriendRequest`, `/GetFriendRequestList`, `/GetFriendIDs`, `/RemoveFriend`, `/DeclineFriendRequest` semua ada di service.
 
-Hasil uji akun guest:
+Hasil uji akun guest (belum `initPlayer`):
 
 - `addFriend(self)` → `BR_FRIEND_SELF` (payload terbaca server).
 - `addFriend(real player)` dan `addFriend(bot lain)` → `BR_FRIEND_NOT_SAME_REGION`.
 - `/GetAccountInfoByAccountID` untuk account id bot → `BR_ACCOUNT_NOT_FOUND`; untuk player asli → sukses (region ID).
 
-Artinya akun guest cuma identitas login Garena, bukan player in-game: tidak punya region/UID game, jadi tidak bisa dipakai menambah teman. Endpoint-nya benar, tapi butuh akun game asli.
+Setelah `initPlayer` (dua akun guest baru, level 2, region ID):
+
+```
+addFriend A->B        -> 200
+confirmFriend B<-A    -> 200
+```
+
+Lalu `/GetFriendIDs` A berisi account id B (5-byte varint `fcb89afa48` = `19583638652`). Jadi tambah teman **berhasil** kalau akun sudah jadi player in-game:
+
+```js
+await initPlayer(sessionA);
+await initPlayer(sessionB);
+await addFriend(sessionA, sessionB.accountId);
+await confirmFriend(sessionB, sessionA.accountId);
+await friendIds(sessionA); // [ '19583638652' ]
+```
+
+Like tetap `200` tapi `liked` target tidak bertambah (`0 -> 0`), bahkan antar dua akun in-game. Kemungkinan akun level 2 belum punya kuota like harian (`DailyLikesLimitDesc`).
+
+Catatan: akun guest yang dipakai probing berat cepat kena blacklist `Protection Bypass` saat MajorLogin.
 
 ## Rate limit
 

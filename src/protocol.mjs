@@ -708,6 +708,15 @@ export async function initPlayer(session, obVersion) {
 }
 
 /**
+ * Daftar account id teman: POST /GetFriendIDs (body kosong) →
+ * AccountIDSlice { repeated uint64 account_ids = 1 }.
+ */
+export async function friendIds(session, obVersion) {
+  const result = await apiPost(session, '/GetFriendIDs', [], SCHEMAS.FriendIDs, obVersion);
+  return (result.account_ids || []).map((id) => String(id));
+}
+
+/**
  * Kirim permintaan pertemanan: POST /RequestAddingFriend dengan
  * CSFriendReq { adder = 1, addee = 2, add_from = 3, friend_tag = 4 }.
  *

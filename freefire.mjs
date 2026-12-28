@@ -13,6 +13,7 @@ import {
   getClanInfo as requestClanInfo,
   requestJoinClan as requestJoinClan,
   initPlayer as requestInitPlayer,
+  friendIds as requestFriendIds,
   addFriend as requestAddFriend,
   confirmFriend as requestConfirmFriend,
 } from './src/protocol.mjs';
@@ -251,6 +252,12 @@ export const initPlayer = async (session) => {
   return withReauth(s, (auth) => requestInitPlayer(auth, s.options.obVersion));
 };
 
+/** Daftar account id teman. */
+export const friendIds = async (session) => {
+  const s = requireSession(session);
+  return withReauth(s, (auth) => requestFriendIds(auth, s.options.obVersion));
+};
+
 /**
  * Kirim permintaan pertemanan ke target UID.
  * Catatan: akun guest belum punya identitas player in-game, server menolak
@@ -378,6 +385,7 @@ export default {
   clanInfo,
   joinClan,
   initPlayer,
+  friendIds,
   addFriend,
   confirmFriend,
   gameItems,

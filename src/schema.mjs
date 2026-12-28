@@ -473,4 +473,7 @@ export const SCHEMAS = {
   ClanSearch: {
     1: repeatedMessage('infos', ClanInfo),
   },
+  FriendIDs: {
+    1: repeated('account_ids', 'uint64'),
+  },
 };
